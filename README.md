@@ -2,7 +2,7 @@
 
 Sistema web para apoiar a gestão de uma associação de pescadores artesanais, substituindo controles manuais (fichas, planilhas e mensagens) por uma aplicação centralizada.
 
-> **Status:** em desenvolvimento. O backend do MVP está concluído (autenticação, associados e mensalidades). O frontend está em andamento.
+> **Status:** em desenvolvimento. O backend do MVP está concluído (autenticação, associados e mensalidades). No frontend, o login e as rotas protegidas estão prontos; as telas de associados e mensalidades são as próximas.
 
 ## Sobre o projeto
 
@@ -47,8 +47,23 @@ A ideia nasceu da rotina de trabalho em uma associação, onde o controle de ass
 
 ### Frontend (em andamento)
 
-- Projeto React + TypeScript criado com Vite e integrado ao Docker Compose
-- Login, rotas protegidas e telas de associados e mensalidades: planejados
+- **Concluído**
+  - Projeto React + TypeScript (Vite) com Tailwind CSS, integrado ao Docker Compose
+  - Tela de login, exibindo as mensagens de erro da API
+  - Contexto de autenticação (`AuthContext`): login, logout e restauração da sessão ao recarregar a página (via `/api/auth/me`)
+  - Rotas protegidas: sem login, o acesso é redirecionado para `/login`
+  - Logout automático quando a API responde 401 (token expirado ou inválido)
+  - Cliente HTTP (Axios) que anexa o token em todas as requisições
+  - Layout base com menu lateral, nome do usuário e botão de sair
+- **Planejado**
+  - Tela de associados (tabela, busca, filtros, formulário, inativar/reativar)
+  - Tela de mensalidades (gerar competência, listar, pagar, inadimplentes)
+
+| Rota | Tela | Status |
+| --- | --- | --- |
+| `/login` | Login | Pronta |
+| `/associados` | Associados | Provisória |
+| `/mensalidades` | Mensalidades | Provisória |
 
 ## Regras de negócio
 
@@ -72,11 +87,16 @@ A ideia nasceu da rotina de trabalho em uma associação, onde o controle de ass
 
 **Frontend**
 - React + TypeScript (Vite)
+- Tailwind CSS v4 (plugin `@tailwindcss/vite`)
+- React Router
+- Axios
 
 **Infraestrutura**
 - Docker e Docker Compose
 
 ## Arquitetura
+
+### Backend
 
 O backend segue **MVC**, com as camadas de **services** e **repositories** separando regra de negócio e acesso a dados. Como a API serve um frontend separado, a "View" é a resposta JSON.
 
@@ -95,6 +115,19 @@ Route → Middleware → Controller → Validator → Service → Repository →
 | Utils | Validadores, datas e `AppError` |
 
 Erros de negócio são lançados com `AppError` (mensagem + status HTTP) e convertidos em resposta pelo `errorHandler`. O Express 5 repassa erros de funções `async` ao handler automaticamente, então os controllers não precisam de `try/catch`.
+
+### Frontend
+
+| Pasta | Responsabilidade |
+| --- | --- |
+| `services/` | Cliente HTTP (`api.ts`, com interceptors de token e de 401) e chamadas à API |
+| `contexts/` | Estado global de autenticação (`AuthContext`) |
+| `routes/` | Proteção de rotas (`PrivateRoute`) |
+| `components/` | Componentes reutilizáveis (`Layout`) |
+| `pages/` | Telas |
+| `types/` | Tipos TypeScript compartilhados |
+
+O token JWT fica em `localStorage`, isolado no `tokenStorage` (`services/api.ts`). Uma eventual migração para cookie `httpOnly` exigiria mudanças só nesse ponto e no backend.
 
 ## Estrutura de pastas
 
@@ -123,7 +156,17 @@ SaaS_Associacao_Pescadores/
 └── front_end/
     ├── Dockerfile
     ├── .env.example
+    ├── vite.config.ts
     └── src/
+        ├── components/      # Layout.tsx
+        ├── contexts/        # AuthContext.tsx
+        ├── pages/           # Login, Associados, Mensalidades
+        ├── routes/          # PrivateRoute.tsx
+        ├── services/        # api.ts, authService.ts
+        ├── types/           # index.ts
+        ├── App.tsx
+        ├── main.tsx
+        └── index.css
 ```
 
 ## Modelo de dados
@@ -141,7 +184,7 @@ A restrição `UNIQUE (associado_id, competencia)` impede mensalidades duplicada
 - [Docker](https://www.docker.com/) com Docker Compose
 - [Git](https://git-scm.com/)
 
-Não é necessário instalar Node.js nem MySQL na máquina.
+Não é necessário instalar Node.js nem MySQL na máquina para executar o projeto.
 
 ### 1. Clonar o repositório
 
@@ -176,8 +219,9 @@ Observações:
 - Evite o caractere `$` na senha do banco: o compose tenta interpretá-lo como variável.
 - Use valores diferentes para `DB_PASSWORD`, `JWT_SECRET` e a senha do administrador, e nunca publique esses valores (nem em exemplos).
 - A senha do banco só é aplicada na **primeira criação** do volume. Para trocá-la depois, é preciso recriar o volume (`docker compose down -v`, o que apaga os dados) ou alterar a senha dentro do MySQL.
+- O backend libera o CORS apenas para a origem de `FRONTEND_URL`. Acesse o frontend por `http://localhost:5173` (e não por `127.0.0.1`).
 
-Opcionalmente, crie `front_end/.env` a partir do modelo `front_end/.env.example` (o valor padrão já é fornecido pelo compose).
+Opcionalmente, crie `front_end/.env` a partir do modelo `front_end/.env.example` (o valor padrão de `VITE_API_URL` já é fornecido pelo compose).
 
 ### 3. Subir os containers
 
@@ -207,9 +251,11 @@ docker compose exec -e ADMIN_NOME="Administrador" -e ADMIN_EMAIL="admin@exemplo.
 
 A senha precisa ter no mínimo 8 caracteres. Se o e-mail já existir, o script avisa e não faz nada.
 
-### 5. Verificar
+### 5. Acessar e verificar
 
-Health check:
+Abra http://localhost:5173 e entre com o e-mail e a senha do administrador criado no passo anterior.
+
+Para testar a API diretamente:
 
 ```
 GET http://localhost:3333/api/health
@@ -246,7 +292,11 @@ docker compose --env-file back_end/.env up -d --build
 
 # Ver logs de um serviço
 docker compose logs -f api
+docker compose logs -f web
 docker compose logs db
+
+# Reiniciar um serviço
+docker compose restart web
 
 # Parar os containers
 docker compose down
@@ -255,16 +305,43 @@ docker compose down
 docker compose down -v
 ```
 
-### Problemas comuns
+## Desenvolvimento do frontend
+
+O frontend roda em container com *bind mount* do código e hot reload (polling ativado no `vite.config.ts` por causa do Windows). O `node_modules` do container é um volume separado do da sua máquina.
+
+**Instalar um pacote novo** exige dois passos:
+
+```bash
+# 1. no container (para o Docker funcionar); atualiza o package.json
+docker compose exec web npm install nome-do-pacote
+
+# 2. na máquina (para o editor/TypeScript reconhecer o pacote)
+cd front_end
+npm install
+```
+
+Se você rebuildar a imagem depois de instalar pacotes, renove o volume do `node_modules`:
+
+```bash
+docker compose --env-file back_end/.env up -d --build -V
+```
+
+**Importante:** rode o `npm install` da máquina sempre no **mesmo ambiente** em que o projeto está. Com a pasta em `C:\...`, use o PowerShell. Misturar com o WSL na mesma pasta (`/mnt/c`) gera erros de permissão (`EACCES`), porque o `node_modules` guarda binários específicos de cada sistema.
+
+## Problemas comuns
 
 | Sintoma | Causa e solução |
 | --- | --- |
-| `env file ... .env not found` | O compose foi executado fora da raiz ou o `back_end/.env` não existe. Rode da raiz e confirme o arquivo. |
+| `env file ... .env not found` | O compose foi executado fora da raiz, ou o `back_end/.env` não existe. Rode da raiz e confirme o arquivo. |
+| `couldn't find env file ...\back_end\back_end\.env` | O comando foi executado dentro de `back_end`. Volte para a raiz do projeto. |
 | `port is already allocated` (3307) | Outro container ou programa usa a porta. Remova o container antigo (`docker rm -f <nome>`) ou mude a porta externa do `db` no compose. |
 | `db` encerra com `batch_readline` no log | `database/init.sql` não existia ao subir e o Docker criou uma **pasta** com esse nome. Rode `docker compose down -v`, apague a pasta, crie o arquivo e suba de novo. |
 | `seed:admin` falha sem mensagem | O comando foi executado na máquina local, onde o MySQL não está em `localhost:3306`. Rode dentro do container com `docker compose exec`. |
 | `Variável de ambiente X não definida` | Falta variável no `.env`, ou o container foi criado antes de a variável existir. Recrie com `up -d --build`. |
 | Tabelas não existem | O volume do banco foi criado antes do `init.sql` estar correto. Rode `docker compose down -v` e suba de novo. |
+| Login com erro de CORS | O frontend foi aberto por um endereço diferente de `FRONTEND_URL` (ex.: `127.0.0.1`). Use `http://localhost:5173`. |
+| Editor: "Não é possível localizar o módulo '@tailwindcss/vite'" | O pacote está só no container. Rode `npm install` em `front_end` na máquina e reinicie o servidor TypeScript do editor. |
+| `npm install` com `EACCES` | `node_modules` criado em um sistema e instalado em outro (Windows x WSL). Apague a pasta e instale pelo mesmo ambiente do projeto. |
 
 ## Endpoints
 
@@ -373,9 +450,9 @@ Toda resposta de erro segue o formato `{ "erro": "mensagem" }`.
 - [x] Módulo de autenticação (JWT, middleware, criação do admin)
 - [x] Módulo de associados
 - [x] Módulo de mensalidades
-- [ ] Frontend: login e rotas protegidas
-- [ ] Frontend: telas de associados
-- [ ] Frontend: telas de mensalidades
+- [x] Frontend: Tailwind, login, contexto de autenticação e rotas protegidas
+- [ ] Frontend: tela de associados
+- [ ] Frontend: tela de mensalidades
 - [ ] Backup automático do banco
 - [ ] Limite de tentativas de login (rate limit)
 - [ ] Testes automatizados e CI
@@ -403,7 +480,7 @@ Fluxo: `feature/*` → (Pull Request) → `develop` → (Pull Request) → `main
 - `feature/frontend-setup` (concluída)
 - `feature/associados` (concluída)
 - `feature/mensalidades` (concluída)
-- `feature/frontend-auth`
+- `feature/frontend-auth` (concluída)
 - `feature/frontend-associados`
 - `feature/frontend-mensalidades`
 
