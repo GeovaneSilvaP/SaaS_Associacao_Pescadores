@@ -2,7 +2,7 @@
 
 Sistema web para apoiar a gestão de uma associação de pescadores artesanais, substituindo controles manuais (fichas, planilhas e mensagens) por uma aplicação centralizada.
 
-> **Status:** em desenvolvimento (MVP). Autenticação concluída; módulos de associados e mensalidades em andamento.
+> **Status:** em desenvolvimento. O backend do MVP está concluído (autenticação, associados e mensalidades). O frontend está em andamento.
 
 ## Sobre o projeto
 
@@ -18,7 +18,7 @@ A ideia nasceu da rotina de trabalho em uma associação, onde o controle de ass
 
 ## Funcionalidades
 
-### Implementadas
+### Backend (concluído)
 
 - **Infraestrutura**
   - API em Node.js + TypeScript com Express
@@ -28,27 +28,44 @@ A ideia nasceu da rotina de trabalho em uma associação, onde o controle de ass
   - Ambiente completo com Docker Compose (API, frontend e MySQL)
   - Schema do banco criado automaticamente (`init.sql`)
 - **Autenticação**
-  - Login com e-mail e senha (`POST /api/auth/login`), retornando token JWT com expiração de 8 horas
+  - Login com e-mail e senha, retornando token JWT com expiração de 8 horas
   - Senhas armazenadas com hash (`bcrypt`)
   - Mensagem única para e-mail inexistente e senha incorreta, sem revelar quais e-mails estão cadastrados
   - Rota do usuário autenticado (`GET /api/auth/me`)
-  - Middleware `authMiddleware` (valida o token) e `apenasAdmin` (restringe por perfil)
-  - Script para criar o primeiro administrador (`npm run seed:admin`)
-  - Validadores manuais (campo obrigatório, e-mail, senha)
-- **Frontend**
-  - Projeto React + TypeScript criado com Vite e integrado ao Docker Compose
+  - Middlewares `authMiddleware` (valida o token) e `apenasAdmin` (restringe por perfil)
+  - Script para criar o administrador (`npm run seed:admin`)
+- **Associados**
+  - Cadastro, consulta, edição, inativação e reativação
+  - Validação de CPF pelos dígitos verificadores, com bloqueio de CPF duplicado
+  - Listagem com busca por nome, filtro por status e paginação
+  - Histórico de mensalidades por associado
+- **Mensalidades**
+  - Geração em lote por competência para os associados elegíveis, sem duplicar
+  - Registro de pagamento (com data informada ou a data de hoje)
+  - Listagem com filtros por competência, status e associado, com paginação
+  - Listagem de inadimplentes
 
-### Em andamento / planejadas
+### Frontend (em andamento)
 
-- Módulo de associados (CRUD, validação de CPF, inativação)
-- Módulo de mensalidades (geração, pagamento, inadimplentes)
-- Telas do frontend (login, associados, mensalidades)
+- Projeto React + TypeScript criado com Vite e integrado ao Docker Compose
+- Login, rotas protegidas e telas de associados e mensalidades: planejados
+
+## Regras de negócio
+
+- **Associados não são excluídos**, apenas inativados e reativados, preservando o histórico de mensalidades.
+- **CPF** é validado pelos dígitos verificadores, salvo somente com números e único no sistema (checado no service e por `UNIQUE` no banco).
+- **Telefone** é salvo somente com dígitos (DDD + número).
+- **Geração de mensalidades:** só entram associados **ativos** que já eram filiados até o último dia da competência. Gerar a mesma competência de novo é seguro: quem já tem a mensalidade é ignorado.
+- **Vencimento:** se o dia informado não existir no mês (ex.: 31 em fevereiro), o vencimento cai no último dia do mês.
+- **Status "atrasado" é calculado**, não gravado: no banco existem `pendente` e `pago`, e a API devolve `atrasado` quando a mensalidade está pendente e o vencimento é anterior a hoje. Assim o dado nunca fica desatualizado.
+- **"Hoje" usa o fuso de São Paulo**, independente do fuso do servidor.
+- **Pagamento:** não pode ter data futura, e uma mensalidade já paga não pode ser paga de novo.
 
 ## Tecnologias
 
 **Backend**
 - Node.js + TypeScript
-- Express
+- Express 5
 - MySQL (`mysql2`, SQL puro, sem ORM)
 - JWT (`jsonwebtoken`) e `bcrypt`
 - Validação manual, sem bibliotecas de schema
@@ -71,11 +88,11 @@ Route → Middleware → Controller → Validator → Service → Repository →
 | --- | --- |
 | Routes | Liga cada endpoint ao controller e aos middlewares |
 | Controllers | Lê `req`, chama validators e services, devolve o JSON |
-| Services | Regras de negócio (ex.: credenciais, CPF duplicado, geração de mensalidades) |
+| Services | Regras de negócio (credenciais, CPF duplicado, geração de mensalidades) |
 | Repositories | Queries SQL, sem regra de negócio |
 | Models | Tipos/interfaces das entidades |
 | Middlewares | Autenticação, autorização e tratamento de erros |
-| Utils | Validadores e `AppError` |
+| Utils | Validadores, datas e `AppError` |
 
 Erros de negócio são lançados com `AppError` (mensagem + status HTTP) e convertidos em resposta pelo `errorHandler`. O Express 5 repassa erros de funções `async` ao handler automaticamente, então os controllers não precisam de `try/catch`.
 
@@ -90,15 +107,15 @@ SaaS_Associacao_Pescadores/
 │   │   └── init.sql
 │   ├── src/
 │   │   ├── config/          # env.ts, database.ts
-│   │   ├── models/          # Usuario.ts
-│   │   ├── repositories/    # UsuarioRepository.ts
-│   │   ├── services/        # AuthService.ts
-│   │   ├── controllers/     # AuthController.ts
-│   │   ├── routes/          # index.ts, authRoutes.ts
+│   │   ├── models/          # Usuario, Associado, Mensalidade
+│   │   ├── repositories/    # Usuario, Associado, Mensalidade
+│   │   ├── services/        # Auth, Associado, Mensalidade
+│   │   ├── controllers/     # Auth, Associado, Mensalidade
+│   │   ├── routes/          # index, authRoutes, associadoRoutes, mensalidadeRoutes
 │   │   ├── middlewares/     # authMiddleware.ts, errorHandler.ts
 │   │   ├── scripts/         # seedAdmin.ts
 │   │   ├── types/           # express.d.ts
-│   │   ├── utils/           # AppError.ts, validators.ts
+│   │   ├── utils/           # AppError.ts, validators.ts, datas.ts
 │   │   ├── app.ts
 │   │   └── server.ts
 │   ├── .env                 # não versionado
@@ -142,21 +159,23 @@ PORT=3333
 FRONTEND_URL=http://localhost:5173
 DB_HOST=localhost
 DB_USER=root
-DB_PASSWORD=PESCA2026GEO
+DB_PASSWORD=defina_uma_senha_para_o_banco
 DB_NAME=associacao
-JWT_SECRET=GEO13579PESCADORES2026
+JWT_SECRET=gere_um_valor_longo_e_aleatorio
+```
 
-# Usadas apenas pelo script de criação do admin (remova depois de rodar)
-ADMIN_NOME=Administrador
-ADMIN_EMAIL=admin@associacao.com
-ADMIN_SENHA=GEO13579PESCADORES2026
+Gere um `JWT_SECRET` seguro com:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
 Observações:
 
 - Dentro do Docker, o `DB_HOST` é sobrescrito para `db` pelo compose.
 - Evite o caractere `$` na senha do banco: o compose tenta interpretá-lo como variável.
-- A senha do admin precisa ter no mínimo 8 caracteres.
+- Use valores diferentes para `DB_PASSWORD`, `JWT_SECRET` e a senha do administrador, e nunca publique esses valores (nem em exemplos).
+- A senha do banco só é aplicada na **primeira criação** do volume. Para trocá-la depois, é preciso recriar o volume (`docker compose down -v`, o que apaga os dados) ou alterar a senha dentro do MySQL.
 
 Opcionalmente, crie `front_end/.env` a partir do modelo `front_end/.env.example` (o valor padrão já é fornecido pelo compose).
 
@@ -178,18 +197,15 @@ O `--env-file` é necessário porque `DB_PASSWORD` e `DB_NAME` do serviço `db` 
 
 Na primeira subida, o MySQL executa o `init.sql` e cria as tabelas.
 
-### 4. Criar o primeiro administrador
+### 4. Criar o administrador
 
-Com os containers rodando, em outro terminal:
+Com os containers rodando, em outro terminal (na raiz), informe os dados direto no comando, sem gravá-los no `.env`:
 
 ```bash
-docker compose exec api npm run seed:admin
+docker compose exec -e ADMIN_NOME="Administrador" -e ADMIN_EMAIL="admin@exemplo.com" -e ADMIN_SENHA="sua_senha_forte" api npm run seed:admin
 ```
 
-O script usa as variáveis `ADMIN_*` do `.env`. Depois de executar, **remova essas três linhas do `.env`**: a senha já foi gravada no banco (com hash).
-
-> Se você editou o `.env` depois que os containers foram criados, recrie a API para ela receber os novos valores:
-> `docker compose --env-file back_end/.env up -d --build`
+A senha precisa ter no mínimo 8 caracteres. Se o e-mail já existir, o script avisa e não faz nada.
 
 ### 5. Verificar
 
@@ -206,12 +222,12 @@ GET http://localhost:3333/api/health
 Login (PowerShell):
 
 ```powershell
-$r = Invoke-RestMethod -Method Post -Uri http://localhost:3333/api/auth/login `
+$login = Invoke-RestMethod -Method Post -Uri http://localhost:3333/api/auth/login `
   -ContentType "application/json" `
-  -Body '{"email":"admin@associacao.com","senha":"uma_senha_forte_aqui"}'
+  -Body '{"email":"admin@exemplo.com","senha":"sua_senha_forte"}'
 
-Invoke-RestMethod -Uri http://localhost:3333/api/auth/me `
-  -Headers @{ Authorization = "Bearer $($r.token)" }
+$h = @{ Authorization = "Bearer $($login.token)" }
+Invoke-RestMethod -Uri http://localhost:3333/api/auth/me -Headers $h
 ```
 
 Login (curl):
@@ -219,7 +235,7 @@ Login (curl):
 ```bash
 curl -X POST http://localhost:3333/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"admin@associacao.com","senha":"uma_senha_forte_aqui"}'
+  -d '{"email":"admin@exemplo.com","senha":"sua_senha_forte"}'
 ```
 
 ### Comandos úteis
@@ -244,49 +260,106 @@ docker compose down -v
 | Sintoma | Causa e solução |
 | --- | --- |
 | `env file ... .env not found` | O compose foi executado fora da raiz ou o `back_end/.env` não existe. Rode da raiz e confirme o arquivo. |
+| `port is already allocated` (3307) | Outro container ou programa usa a porta. Remova o container antigo (`docker rm -f <nome>`) ou mude a porta externa do `db` no compose. |
 | `db` encerra com `batch_readline` no log | `database/init.sql` não existia ao subir e o Docker criou uma **pasta** com esse nome. Rode `docker compose down -v`, apague a pasta, crie o arquivo e suba de novo. |
-| `seed:admin` falha sem mensagem | O comando foi executado na máquina local, onde o MySQL não está em `localhost:3306`. Rode dentro do container com `docker compose exec api npm run seed:admin`. |
+| `seed:admin` falha sem mensagem | O comando foi executado na máquina local, onde o MySQL não está em `localhost:3306`. Rode dentro do container com `docker compose exec`. |
 | `Variável de ambiente X não definida` | Falta variável no `.env`, ou o container foi criado antes de a variável existir. Recrie com `up -d --build`. |
 | Tabelas não existem | O volume do banco foi criado antes do `init.sql` estar correto. Rode `docker compose down -v` e suba de novo. |
 
 ## Endpoints
 
-| Método | Rota | Descrição | Acesso | Status |
-| --- | --- | --- | --- | --- |
-| GET | `/api/health` | Verifica API e conexão com o banco | Público | Pronto |
-| POST | `/api/auth/login` | Login, retorna token JWT | Público | Pronto |
-| GET | `/api/auth/me` | Dados do usuário autenticado | Autenticado | Pronto |
-| GET/POST/PUT/DELETE | `/api/associados` | CRUD de associados | Admin | Planejado |
-| POST | `/api/mensalidades/gerar` | Gerar mensalidades da competência | Admin | Planejado |
-| PATCH | `/api/mensalidades/:id/pagar` | Registrar pagamento | Admin | Planejado |
-| GET | `/api/mensalidades/inadimplentes` | Listar inadimplentes | Admin | Planejado |
+Todas as rotas, exceto `health` e `login`, exigem o cabeçalho `Authorization: Bearer <token>`. As rotas de associados e mensalidades são restritas ao perfil `admin`.
 
-### Autenticação
+| Método | Rota | Descrição |
+| --- | --- | --- |
+| GET | `/api/health` | Verifica a API e a conexão com o banco |
+| POST | `/api/auth/login` | Login, retorna o token JWT |
+| GET | `/api/auth/me` | Dados do usuário autenticado |
+| GET | `/api/associados` | Lista associados (`nome`, `status`, `pagina`, `limite`) |
+| POST | `/api/associados` | Cadastra um associado |
+| GET | `/api/associados/:id` | Consulta um associado |
+| PUT | `/api/associados/:id` | Atualiza os dados de um associado |
+| PATCH | `/api/associados/:id/inativar` | Inativa um associado |
+| PATCH | `/api/associados/:id/reativar` | Reativa um associado |
+| GET | `/api/associados/:id/mensalidades` | Histórico de mensalidades do associado |
+| GET | `/api/mensalidades` | Lista mensalidades (`competencia`, `status`, `associado_id`, `pagina`, `limite`) |
+| GET | `/api/mensalidades/inadimplentes` | Lista mensalidades atrasadas (`competencia`, `pagina`, `limite`) |
+| POST | `/api/mensalidades/gerar` | Gera as mensalidades de uma competência |
+| GET | `/api/mensalidades/:id` | Consulta uma mensalidade |
+| PATCH | `/api/mensalidades/:id/pagar` | Registra o pagamento |
 
-As rotas protegidas exigem o cabeçalho:
-
-```
-Authorization: Bearer <token>
-```
+### Exemplos
 
 **`POST /api/auth/login`**
 
 ```json
 // requisição
-{ "email": "admin@associacao.com", "senha": "uma_senha_forte_aqui" }
+{ "email": "admin@exemplo.com", "senha": "sua_senha_forte" }
 
 // resposta 200
 {
   "token": "eyJhbGciOi...",
-  "usuario": { "id": 1, "nome": "Administrador", "email": "admin@associacao.com", "perfil": "admin", "criado_em": "..." }
+  "usuario": { "id": 1, "nome": "Administrador", "email": "admin@exemplo.com", "perfil": "admin", "criado_em": "..." }
 }
 ```
 
+**`POST /api/associados`**
+
+```json
+// requisição (telefone, endereco e registro_pesca são opcionais)
+{
+  "nome": "Maria Souza",
+  "cpf": "111.444.777-35",
+  "telefone": "(98) 91234-5678",
+  "registro_pesca": "RGP 123",
+  "data_filiacao": "2024-03-10"
+}
+```
+
+**`GET /api/associados?nome=maria&status=ativo&pagina=1&limite=20`**
+
+```json
+{
+  "dados": [ { "id": 1, "nome": "Maria Souza", "cpf": "11144477735", "status": "ativo", "...": "..." } ],
+  "paginacao": { "pagina": 1, "limite": 20, "total": 1, "totalPaginas": 1 }
+}
+```
+
+**`POST /api/mensalidades/gerar`**
+
+```json
+// requisição
+{ "competencia": "2026-11", "valor": 30, "dia_vencimento": 10 }
+
+// resposta (201 se criou alguma; 200 se todas já existiam)
+{
+  "competencia": "2026-11",
+  "valor": 30,
+  "vencimento": "2026-11-10",
+  "associados_elegiveis": 12,
+  "criadas": 12,
+  "ja_existentes": 0
+}
+```
+
+**`PATCH /api/mensalidades/:id/pagar`**
+
+```json
+// corpo opcional; sem ele, usa a data de hoje
+{ "data_pagamento": "2026-11-09" }
+```
+
+### Códigos de erro
+
 | Status | Situação |
 | --- | --- |
-| 400 | Campo ausente ou e-mail com formato inválido |
-| 401 | E-mail ou senha inválidos; token ausente, inválido ou expirado |
+| 400 | Dados inválidos (campo ausente, CPF inválido, competência fora do formato, data futura etc.) |
+| 401 | Credenciais inválidas; token ausente, inválido ou expirado |
 | 403 | Perfil sem permissão para a rota |
+| 404 | Associado ou mensalidade não encontrados |
+| 409 | Conflito (CPF já cadastrado, mensalidade já paga, associado já ativo/inativo, nenhum associado elegível) |
+
+Toda resposta de erro segue o formato `{ "erro": "mensagem" }`.
 
 ## Roadmap
 
@@ -294,15 +367,19 @@ Authorization: Bearer <token>
 - [x] Setup do backend (Express, TypeScript, configuração de ambiente)
 - [x] Conexão com MySQL e rota de health check
 - [x] Tratamento centralizado de erros (`AppError` + `errorHandler`)
-- [x] Docker Compose (API + MySQL)
+- [x] Docker Compose (API + MySQL + frontend)
 - [x] Modelo de dados inicial (`init.sql`)
 - [x] Setup do frontend (React + TypeScript + Vite)
-- [x] Módulo de autenticação (JWT, middleware, seed do admin)
-- [ ] Módulo de associados
-- [ ] Módulo de mensalidades
+- [x] Módulo de autenticação (JWT, middleware, criação do admin)
+- [x] Módulo de associados
+- [x] Módulo de mensalidades
 - [ ] Frontend: login e rotas protegidas
-- [ ] Frontend: telas de associados e mensalidades
+- [ ] Frontend: telas de associados
+- [ ] Frontend: telas de mensalidades
+- [ ] Backup automático do banco
 - [ ] Limite de tentativas de login (rate limit)
+- [ ] Testes automatizados e CI
+- [ ] Compose de produção e deploy
 - [ ] Registro de produção/pescaria (pós-MVP)
 - [ ] Controle de vendas (pós-MVP)
 
@@ -324,8 +401,8 @@ Fluxo: `feature/*` → (Pull Request) → `develop` → (Pull Request) → `main
 
 - `feature/auth` (concluída)
 - `feature/frontend-setup` (concluída)
-- `feature/associados`
-- `feature/mensalidades`
+- `feature/associados` (concluída)
+- `feature/mensalidades` (concluída)
 - `feature/frontend-auth`
 - `feature/frontend-associados`
 - `feature/frontend-mensalidades`
@@ -347,9 +424,9 @@ refactor: extrai validação de CPF
 - Senhas armazenadas com hash (`bcrypt`)
 - Rotas protegidas por JWT, com expiração de 8 horas
 - Controle de acesso por perfil (`apenasAdmin`)
-- Queries com prepared statements
+- Queries com prepared statements (SQL montado apenas com trechos fixos; valores sempre por placeholder)
 - Mensagem única para credenciais inválidas
-- Arquivos `.env` **não** são versionados (apenas modelos `.env.example`)
+- Arquivos `.env` **não** são versionados (apenas modelos `.env.example`), e nenhum valor real de senha ou segredo deve aparecer na documentação
 - Variáveis `VITE_*` ficam visíveis no navegador, então o frontend nunca guarda segredos
 - Atenção à LGPD: o sistema lida com CPF, documentos e dados financeiros
 
