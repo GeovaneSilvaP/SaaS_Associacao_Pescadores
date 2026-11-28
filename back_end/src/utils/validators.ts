@@ -195,7 +195,10 @@ export function validarPaginacao(
   return { pagina: p, limite: l };
 }
 
-//
+/**
+ * Valida e normaliza a competência contábil/financeira no formato YYYY-MM,
+ * restringindo o mês ao intervalo válido de 01 a 12.
+ */
 export function validarCompetencia(valor: unknown) {
   const texto = campoObrigatorio(valor, "competencia");
 
@@ -206,20 +209,25 @@ export function validarCompetencia(valor: unknown) {
   return texto;
 }
 
-//
+/**
+ * Realiza o parsing, validação de faixa e arredondamento monetário para valores positivos,
+ * aceitando separador decimal vírgula ou ponto e limitando a precisão a duas casas decimais.
+ */
 export function validarValor(valor: unknown): number {
   let numero = Number.NaN;
 
   if (typeof valor === "number") {
     numero = valor;
   } else if (typeof valor === "string" && valor.trim() !== "") {
+    // Normaliza vírgula decimal para ponto antes da conversão numérica
     numero = Number(valor.trim().replace(",", "."));
   }
-
+  // Garante número finito, positivo e compatível com teto numérico de coluna DECIMAL(10, 2)
   if (!Number.isFinite(numero) || numero <= 0 || numero > 99999999.99) {
     throw new AppError("Valor inválido: informe um número maior que zero", 400);
   }
 
+  // Tolerância de ponto flutuante (epsilon) para rejeitar frações além de centavos
   if (Math.abs(numero * 100 - Math.round(numero * 100)) > 1e-9) {
     throw new AppError("O valor deve ter no máximo 2 casas decimais", 400);
   }
@@ -227,7 +235,10 @@ export function validarValor(valor: unknown): number {
   return Math.round(numero * 100) / 100;
 }
 
-//
+/**
+ * Valida o dia do mês configurado para vencimento de cobranças,
+ * exigindo um número inteiro no intervalo calendário de 1 a 31.
+ */
 export function validarDiaVencimento(valor: unknown) {
   const dia = Number(valor);
 
@@ -241,6 +252,9 @@ export function validarDiaVencimento(valor: unknown) {
   return dia;
 }
 
+/**
+ * Valida os estados permitidos no ciclo de vida de uma mensalidade ("pendente", "pago" ou "atrasado").
+ */
 export function validarStatusMensalidade(
   valor: unknown,
 ): "pendente" | "pago" | "atrasado" {

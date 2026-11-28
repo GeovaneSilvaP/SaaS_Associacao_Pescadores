@@ -115,4 +115,29 @@ export class MensalidadeService {
       ja_existentes: elegiveis - criadas,
     };
   }
+
+  async pagar(id: number, dataPagamento?: string): Promise<Mensalidade> {
+    const mensalidade = await this.buscar(id);
+
+    if (mensalidade.status === "pago") {
+      throw new AppError("Esta mensalidade já foi paga", 409);
+    }
+
+    const hoje = hojeNoBrasil();
+    const data = dataPagamento ?? hoje;
+
+    if (data > hoje) {
+      throw new AppError("A data de pagamento não pode ser futura", 400);
+    }
+
+    const atualizou = await this.mensalidadeRepository.registrarPagamento(
+      id,
+      data,
+    );
+    if (!atualizou) {
+      throw new AppError("Esta mensalidade já foi paga", 409);
+    }
+
+    return this.buscar(id);
+  }
 }
