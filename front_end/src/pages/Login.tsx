@@ -14,7 +14,7 @@ export function Login() {
 
   const destino =
     (location.state as { de?: { pathname: string } } | null)?.de?.pathname ??
-    "/associados";
+    "/dashboard";
 
   if (usuario) {
     return <Navigate to={destino} replace />;

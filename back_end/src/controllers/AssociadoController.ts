@@ -84,6 +84,12 @@ export class AssociadoController {
     );
     res.json(associado);
   };
+
+  obterEstatisticas = async (req: Request, res: Response): Promise<void> => {
+    const estatisticas = await this.associadoService.obterEstatisticas();
+
+    res.json(estatisticas);
+  };
 }
 
 export const associadoController = new AssociadoController(

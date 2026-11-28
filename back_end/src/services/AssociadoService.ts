@@ -19,8 +19,8 @@ function ehEntradaDuplicada(erro: unknown): boolean {
 export class AssociadoService {
   constructor(private associadoRepository: AssociadoRepository) {}
 
-   async listar(filtro: FiltroAssociados) {
-    const { associados, total } = await this.associadoRepository.listar(filtro)
+  async listar(filtro: FiltroAssociados) {
+    const { associados, total } = await this.associadoRepository.listar(filtro);
 
     return {
       dados: associados,
@@ -30,7 +30,7 @@ export class AssociadoService {
         total,
         totalPaginas: Math.ceil(total / filtro.limite),
       },
-    }
+    };
   }
 
   async buscar(id: number) {
@@ -88,5 +88,9 @@ export class AssociadoService {
 
     await this.associadoRepository.alterarStatus(id, status);
     return this.buscar(id);
+  }
+
+  async obterEstatisticas() {
+    return this.associadoRepository.obterEstatisticas();
   }
 }

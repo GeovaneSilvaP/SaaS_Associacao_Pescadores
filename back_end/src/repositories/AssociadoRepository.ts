@@ -100,4 +100,35 @@ export class AssociadoRepository {
       [status, id],
     );
   }
+
+  async obterEstatisticas() {
+    const [rows] = await pool.query<RowDataPacket[]>(
+      `SELECT
+      COUNT(*) AS totalAssociados,
+
+      SUM(
+        CASE
+          WHEN criado_em >= DATE_FORMAT(CURRENT_DATE(), '%Y-%m-01')
+          AND criado_em < DATE_ADD(
+            DATE_FORMAT(CURRENT_DATE(), '%Y-%m-01'),
+            INTERVAL 1 MONTH
+          )
+          THEN 1
+          ELSE 0
+        END
+      ) AS novosAssociados,
+
+      SUM(
+        CASE WHEN status = 'ativo' THEN 1 ELSE 0 END
+      ) AS associadosAtivos,
+
+      SUM(
+        CASE WHEN status = 'inativo' THEN 1 ELSE 0 END
+      ) AS associadosInativos
+
+    FROM associados`,
+    );
+
+    return rows[0];
+  }
 }

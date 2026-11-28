@@ -2,6 +2,7 @@ import { NavLink, Outlet } from "react-router";
 import { useAuth } from "../contexts/AuthContext";
 
 const links = [
+  { para: "/dashboard", rotulo: "Dashboard" },
   { para: "/associados", rotulo: "Associados" },
   { para: "/mensalidades", rotulo: "Mensalidades" },
 ];
